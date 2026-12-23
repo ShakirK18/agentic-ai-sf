@@ -24,7 +24,9 @@ def test_missing_or_odd_sub_is_refused(headers_for, subject):
     import json
 
     # Built by hand, because the library refuses to create such a token.
-    part = lambda data: base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b"=").decode()
+    def part(data):
+        return base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b"=").decode()
+
     token = f"{part({'alg': 'HS256'})}.{part({'sub': subject})}.x"
     with pytest.raises(NotSignedIn):
         user_from_headers({"Authorization": f"Bearer {token}"})

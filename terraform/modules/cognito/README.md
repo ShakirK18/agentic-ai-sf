@@ -16,8 +16,9 @@ module "cognito" {
 
 ## Notes
 
-- **Users are created by hand,** so their passwords never enter the Terraform state. See [the deployment guide](../../README.md#5-create-users).
+- **Users are created by hand,** so their passwords never enter the Terraform state. See [the deployment guide](../../README.md#3-create-users).
 - **Admins:** members of the `admins` group get `cognito:groups: ["admins"]` in their token. The Cedar policy `allow_admin_delete` looks for that.
+- **Test sign-in:** `evals/run.py` can sign in with a password through Cognito's admin API. That needs AWS credentials for this account, so it doesn't open a way in for others.
 - **No client secret:** a script on a laptop can't keep one, so the client uses PKCE.
 - **MFA** is optional. Consider requiring it in production.
 - **Destroying** the pool deletes every user.

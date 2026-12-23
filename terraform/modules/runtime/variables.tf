@@ -82,3 +82,9 @@ variable "log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "trace_content" {
+  description = "Put questions, answers and tool data in traces. They may be personal."
+  type        = bool
+  default     = false
+}

@@ -3,12 +3,11 @@
 ################################################################################
 locals {
   interface_endpoints = {
-    "ecr.api"                   = null                                               # find the image
-    "ecr.dkr"                   = null                                               # pull the image
-    "logs"                      = null                                               # write logs
-    "xray"                      = null                                               # send traces
-    "secretsmanager"            = null                                               # read the LiteLLM API key
-    "bedrock-runtime"           = data.aws_iam_policy_document.bedrock_endpoint.json # for LiteLLM; agents have no permission
+    "ecr.api"                   = null # find the image
+    "ecr.dkr"                   = null # pull the image
+    "logs"                      = null # write logs
+    "xray"                      = null # send traces
+    "secretsmanager"            = null # read the LiteLLM API key
     "bedrock-agentcore"         = data.aws_iam_policy_document.memory_endpoint.json
     "bedrock-agentcore.gateway" = data.aws_iam_policy_document.gateway_endpoint.json
   }
@@ -39,18 +38,6 @@ resource "aws_vpc_endpoint" "s3" {
 ################################################################################
 # Endpoint policies: keep data inside this account
 ################################################################################
-data "aws_iam_policy_document" "bedrock_endpoint" {
-  statement {
-    effect    = "Allow"
-    actions   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
-    resources = ["*"]
-    principals {
-      type        = "AWS"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
-    }
-  }
-}
-
 data "aws_iam_policy_document" "memory_endpoint" {
   statement {
     effect    = "Allow"

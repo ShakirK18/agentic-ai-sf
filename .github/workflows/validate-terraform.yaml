@@ -1,0 +1,58 @@
+name: Validate Terraform
+
+on:
+  pull_request:
+  workflow_call: # Deploy runs it too
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces the checks that are still running
+concurrency:
+  group: validate-terraform-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate-terraform:
+    name: Validate Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Read Terraform version
+        run: echo "TERRAFORM_VERSION=$(cat terraform/.terraform-version)" >> "$GITHUB_ENV"
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      # From the repo root, so environments/*.tfvars are checked too
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive -diff
+
+      - name: Terraform init
+        working-directory: terraform
+        run: terraform init -backend=false
+
+      - name: Terraform validate
+        working-directory: terraform
+        run: terraform validate
+
+      - name: Install TFLint
+        uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: v0.66.0
+
+      - name: TFLint init
+        working-directory: terraform
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: tflint --init
+
+      - name: TFLint
+        working-directory: terraform
+        run: tflint --recursive --config "$GITHUB_WORKSPACE/terraform/.tflint.hcl" --format compact

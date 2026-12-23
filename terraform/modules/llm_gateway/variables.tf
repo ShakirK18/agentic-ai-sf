@@ -20,9 +20,14 @@ variable "config_file" {
   }
 }
 
-variable "image_tag" {
-  description = "Tag of the LiteLLM image in the module's ECR repository."
+variable "image" {
+  description = "LiteLLM image, pinned by digest so that every task runs the same one."
   type        = string
+
+  validation {
+    condition     = can(regex("@sha256:[0-9a-f]{64}$", var.image))
+    error_message = "Pin the image by digest, such as ghcr.io/berriai/litellm@sha256:<64 characters>."
+  }
 }
 
 variable "vpc_id" {
@@ -31,7 +36,12 @@ variable "vpc_id" {
 }
 
 variable "subnet_ids" {
-  description = "Private subnets to run in, in at least two zones."
+  description = "Subnets for LiteLLM and its load balancer, in at least two zones. They need a route to the internet."
+  type        = list(string)
+}
+
+variable "database_subnet_ids" {
+  description = "Subnets for the database, in at least two zones. They don't need a route to the internet."
   type        = list(string)
 }
 
@@ -58,8 +68,26 @@ variable "desired_count" {
   default     = 1
 }
 
-variable "api_key_version" {
-  description = "Raise this by one to make a new API key."
+variable "database_instance_class" {
+  description = "Size of the database."
+  type        = string
+  default     = "db.t4g.micro"
+}
+
+variable "protect_database" {
+  description = "Refuse to delete the database, and keep a final snapshot. Turn off for test environments."
+  type        = bool
+  default     = true
+}
+
+variable "master_key_version" {
+  description = "Raise this by one to make a new master key."
+  type        = number
+  default     = 1
+}
+
+variable "agent_key_version" {
+  description = "Raise this by one to make a new key for the agent, then run scripts/litellm_agent_key.sh."
   type        = number
   default     = 1
 }

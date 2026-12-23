@@ -26,7 +26,7 @@ resource "aws_lb_target_group" "litellm" {
   }
 }
 
-# Only the route agents need. LiteLLM's admin routes can't be reached, even with the key.
+# Only the route agents need. The admin UI and API can't be reached this way: see scripts/litellm_ui.sh.
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80

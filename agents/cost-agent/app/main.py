@@ -1,6 +1,6 @@
 """The agent's front door. AgentCore Runtime sends each request to invoke().
 
-    who is asking -> open their memory -> connect tools as them -> run the agent
+who is asking -> open their memory -> connect tools as them -> run the agent
 """
 
 import json
@@ -57,22 +57,20 @@ def invoke(payload, context):
     except Exception as error:
         # The full error goes to our logs. The caller gets no internal details.
         logger.exception("Request failed")
+        log_request("request_failed", user, started, error=type(error).__name__)
         raise HTTPException(status_code=500, detail="The agent could not answer. Please try again.") from error
 
-    # One plain JSON line per request, which the dashboard reads. It leaves out the
-    # question and answer, because they may be personal.
-    print(
-        json.dumps(
-            {
-                "event": "request_finished",
-                "user": user.actor_id,
-                "duration_ms": round((time.monotonic() - started) * 1000),
-                "tools": ",".join(tools_used),
-            }
-        ),
-        flush=True,
-    )
+    log_request("request_finished", user, started, tools=",".join(tools_used))
     return {"answer": answer, "tools_used": tools_used}
+
+
+def log_request(event, user, started, **details):
+    """One plain JSON line per request. The dashboard and an alarm in
+    terraform/modules/observability read it, so change both together. It leaves out the
+    question and answer, because they may be personal.
+    """
+    duration_ms = round((time.monotonic() - started) * 1000)
+    print(json.dumps({"event": event, "user": user.actor_id, "duration_ms": duration_ms, **details}), flush=True)
 
 
 def run_agent(prompt, user, session_id):

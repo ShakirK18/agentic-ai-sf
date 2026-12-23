@@ -49,16 +49,20 @@ def sign_in(config):
     # Proves that the answer belongs to the sign-in we started.
     state = secrets.token_urlsafe(32)
 
-    address = provider["authorization_endpoint"] + "?" + urllib.parse.urlencode(
-        {
-            "response_type": "code",
-            "client_id": config["client_id"],
-            "redirect_uri": CALLBACK,
-            "scope": config["scopes"],
-            "state": state,
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-        }
+    address = (
+        provider["authorization_endpoint"]
+        + "?"
+        + urllib.parse.urlencode(
+            {
+                "response_type": "code",
+                "client_id": config["client_id"],
+                "redirect_uri": CALLBACK,
+                "scope": config["scopes"],
+                "state": state,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            }
+        )
     )
     code = read_code(sign_in_with_browser(address), state)
 

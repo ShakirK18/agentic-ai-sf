@@ -1,0 +1,96 @@
+name: Destroy infrastructure
+run-name: Destroy infrastructure in ${{ inputs.Account }} (by @${{ github.actor }})
+
+# Deletes everything Terraform manages in the environment. The (empty) state file is kept.
+on:
+  workflow_dispatch:
+    inputs:
+      Account:
+        type: choice
+        description: Environment to destroy
+        required: true
+        default: test
+        options:
+          - test
+      Confirm:
+        type: string
+        description: Type the environment name again to confirm
+        required: true
+
+permissions:
+  contents: read
+  id-token: write # OIDC role for AWS
+
+jobs:
+  destroy:
+    name: Destroy infrastructure (${{ inputs.Account }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.Account }}
+    concurrency:
+      group: deploy-${{ inputs.Account }}
+      cancel-in-progress: false
+    env:
+      ENVIRONMENT: ${{ inputs.Account }}
+      # Terraform asks for these, but destroy doesn't use them
+      TF_VAR_image_tag: unused
+      TF_VAR_prod_version: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform
+    steps:
+      - name: Check confirmation
+        working-directory: .
+        env:
+          CONFIRM: ${{ inputs.Confirm }}
+        run: |
+          if [ "$CONFIRM" != "$ENVIRONMENT" ]; then
+            echo "::error::Confirmation '$CONFIRM' does not match '$ENVIRONMENT'. Nothing was destroyed."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Read region
+        id: region
+        run: echo "region=$(sed -n 's/^region *= *"\(.*\)"/\1/p' "../environments/$ENVIRONMENT.tfvars")" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ${{ steps.region.outputs.region }}
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: ${{ github.actor_id }}-${{ github.run_id }}
+          role-duration-seconds: 7200
+          mask-aws-account-id: true
+
+      - name: Read Terraform version
+        run: echo "TERRAFORM_VERSION=$(cat .terraform-version)" >> "$GITHUB_ENV"
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Terraform init
+        run: terraform init -backend-config="../environments/$ENVIRONMENT.tfbackend"
+
+      - name: Terraform destroy
+        run: |
+          terraform destroy -auto-approve -lock-timeout=60s \
+            -var-file=../environments/common.tfvars -var-file="../environments/$ENVIRONMENT.tfvars"
+          echo ":wastebasket: All Terraform-managed resources destroyed" >> "$GITHUB_STEP_SUMMARY"
+
+      # AWS made these log groups itself, so they aren't in the state and destroy leaves them behind
+      - name: Delete leftover log groups
+        run: |
+          for prefix in runtimes evaluations/results; do
+            for group in $(aws logs describe-log-groups \
+                --log-group-name-prefix "/aws/bedrock-agentcore/$prefix/cost_agent_$ENVIRONMENT-" \
+                --query 'logGroups[].logGroupName' --output text); do
+              aws logs delete-log-group --log-group-name "$group"
+              echo "- Deleted leftover log group \`$group\`" >> "$GITHUB_STEP_SUMMARY"
+            done
+          done

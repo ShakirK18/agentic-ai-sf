@@ -16,12 +16,23 @@ variable "tags" {
 }
 
 variable "image_tag" {
-  description = "Tag of the agent's container image. Changing it creates a new runtime version."
+  description = "Tag of the agent's container image. Changing it creates a new runtime version. The Deploy workflow sets it."
   type        = string
 }
 
 variable "prod_version" {
-  description = "Runtime version that users get. Raise it to release, lower it to roll back."
+  description = "Runtime version that users get. The Deploy workflow raises it when the release test has passed."
   type        = string
-  default     = "1"
+}
+
+variable "alarm_email" {
+  description = "Address that gets alarms. AWS emails it a link to confirm first. Empty means none."
+  type        = string
+  default     = null
+}
+
+variable "live_evaluations" {
+  description = "Let AWS score real conversations. This puts questions and answers in the agent's traces."
+  type        = bool
+  default     = false
 }

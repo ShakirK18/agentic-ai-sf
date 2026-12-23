@@ -20,7 +20,7 @@ module "runtime" {
   allowed_clients = [module.cognito.client_id]
 
   memory_arn             = module.memory.memory_arn
-  llm_api_key_secret_arn = module.llm_gateway.api_key_secret_arn
+  llm_api_key_secret_arn = module.llm_gateway.agent_key_secret_arn
 
   environment_variables = {
     MEMORY_ID = module.memory.memory_id
@@ -30,12 +30,12 @@ module "runtime" {
 
 ## Notes
 
-- **The image must exist first.** AgentCore can't create a runtime without one, so the first deployment creates the repository, then pushes an image, then applies the rest. See [the deployment guide](../../README.md#3-push-the-container-images).
+- **The image must exist first.** AgentCore can't create a runtime without one, so the first deployment creates the repository, then pushes an image, then applies the rest. See [the deployment guide](../../README.md#2-deploy).
 - **Images must be Linux arm64.** Tags can't be overwritten, so use a new tag for each build.
 - **Versions:** every change to the runtime creates a new version. The built-in `DEFAULT` endpoint moves to it at once. `prod` stays on `prod_version`.
 - **`DEFAULT` is reachable** by anyone who can sign in, so they could use a version that isn't released yet. The same Cedar policies apply.
+- **Traces** leave out questions, answers and tool data, because they may be personal. Set `trace_content = true` to include them, which live evaluations need.
 - **Logs:** the `prod` log group is managed here. AgentCore creates the one for `DEFAULT` itself, and it keeps logs for ever.
-- **Traces** leave out questions, answers and tool data, because they may be personal. The variables that do this are in `main.tf`.
 - **Old images:** untagged ones are deleted after 14 days. Tagged ones stay until you delete them, so a rollback always has its image.
 - **Destroying** also deletes the images in the repository.
 
@@ -88,6 +88,7 @@ It is explicitly denied direct access to Bedrock models. It has no permission fo
 | `runtime_name`                 | Name of the runtime. Letters, numbers and underscores only, starting with a letter. | `string`       | required |
 | `security_group_ids`           | Security groups for the agent.                                                      | `list(string)` | required |
 | `subnet_ids`                   | Private subnets to run in.                                                          | `list(string)` | required |
+| `trace_content`                | Put questions, answers and tool data in traces. They may be personal.               | `bool`         | `false`  |
 
 ## Outputs
 
@@ -95,6 +96,8 @@ It is explicitly denied direct access to Bedrock models. It has no permission fo
 | -------------------- | ------------------------------------------------------- |
 | `ecr_repository_url` | Repository to push the agent's image to.                |
 | `latest_version`     | Newest version of the runtime.                          |
+| `log_group_name`     | Log group of the prod endpoint. Holds logs and traces.  |
 | `role_name`          | Name of the runtime role, for attaching extra policies. |
 | `runtime_arn`        | ARN of the runtime.                                     |
 | `runtime_id`         | ID of the runtime.                                      |
+| `service_name`       | Name of the prod endpoint in traces.                    |

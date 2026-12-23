@@ -22,3 +22,13 @@ output "role_name" {
   description = "Name of the runtime role, for attaching extra policies."
   value       = aws_iam_role.runtime.name
 }
+
+output "log_group_name" {
+  description = "Log group of the prod endpoint. Holds logs and traces."
+  value       = aws_cloudwatch_log_group.prod.name
+}
+
+output "service_name" {
+  description = "Name of the prod endpoint in traces."
+  value       = "${var.runtime_name}.${aws_bedrockagentcore_agent_runtime_endpoint.prod.name}"
+}
