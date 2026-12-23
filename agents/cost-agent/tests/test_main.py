@@ -64,7 +64,7 @@ def test_missing_session_is_refused(client, ran, headers_for):
     assert client.post("/invocations", json={"prompt": "hi"}, headers=headers_for("alice")).status_code == 400
 
 
-def test_internal_errors_are_not_shown_to_the_caller(client, headers_for, monkeypatch):
+def test_internal_errors_are_logged_but_not_shown_to_the_caller(client, headers_for, monkeypatch, capsys):
     def broken(*args):
         raise RuntimeError("secret internal address")
 
@@ -72,6 +72,11 @@ def test_internal_errors_are_not_shown_to_the_caller(client, headers_for, monkey
     response = client.post("/invocations", json={"prompt": "hi"}, headers={**SESSION, **headers_for("alice")})
     assert response.status_code == 500
     assert "secret" not in response.text
+
+    # The alarm counts these lines.
+    line = next(json.loads(x) for x in capsys.readouterr().out.splitlines() if '"request_failed"' in x)
+    assert line["event"] == "request_failed" and line["error"] == "RuntimeError"
+    assert "secret" not in json.dumps(line)
 
 
 def test_run_agent_end_to_end_with_fakes(monkeypatch, headers_for):

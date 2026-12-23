@@ -1,0 +1,23 @@
+name: Lint workflows and scripts
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-workflows:
+    name: Lint workflows and scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Also runs ShellCheck on the commands inside the workflows
+      - name: Actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+
+      - name: ShellCheck
+        run: shellcheck scripts/*.sh

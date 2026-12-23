@@ -30,24 +30,11 @@ resource "aws_iam_role_policy" "execution" {
 
 data "aws_iam_policy_document" "execution" {
   statement {
-    sid       = "PullImage"
-    effect    = "Allow"
-    actions   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
-    resources = [aws_ecr_repository.litellm.arn]
-  }
-
-  statement {
-    sid       = "EcrLogin"
-    effect    = "Allow"
-    actions   = ["ecr:GetAuthorizationToken"]
-    resources = ["*"]
-  }
-
-  statement {
-    sid       = "ReadApiKey"
-    effect    = "Allow"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [aws_secretsmanager_secret.api_key.arn]
+    sid     = "ReadLitellmSecrets"
+    effect  = "Allow"
+    actions = ["secretsmanager:GetSecretValue"]
+    # Not the agent's key: LiteLLM keeps its own record of that one
+    resources = [for name in ["master-key", "salt-key", "database-password"] : aws_secretsmanager_secret.this[name].arn]
   }
 
   statement {
@@ -93,6 +80,29 @@ data "aws_iam_policy_document" "task" {
       variable = "bedrock:InferenceProfileArn"
       values   = local.profile_arns
     }
+  }
+
+  # Like the models, the guardrail's profile may use any of its EU regions
+  statement {
+    sid     = "UseGuardrail"
+    effect  = "Allow"
+    actions = ["bedrock:ApplyGuardrail"]
+    resources = [
+      aws_bedrock_guardrail.this.guardrail_arn,
+      "arn:aws:bedrock:eu-*:${data.aws_caller_identity.current.account_id}:guardrail-profile/eu.guardrail.v1:0",
+    ]
+  }
+
+  statement {
+    sid    = "OpenAdminTunnel"
+    effect = "Allow"
+    actions = [
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel",
+    ]
+    resources = ["*"]
   }
 }
 

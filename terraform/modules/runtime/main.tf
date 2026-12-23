@@ -8,14 +8,16 @@ resource "aws_bedrockagentcore_agent_runtime" "this" {
   role_arn           = aws_iam_role.runtime.arn
 
   # Anyone who can view the runtime can read these, so never put a secret here
-  environment_variables = merge(var.environment_variables, {
-    UNIFIED_TRACES_DESTINATION_ENABLED = "true" # traces go in the agent's own log group
-
+  environment_variables = merge(
+    var.environment_variables,
+    {
+      UNIFIED_TRACES_DESTINATION_ENABLED                 = "true" # traces go in the agent's own log group
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = "false"
+    },
     # Keep questions, answers and tool data out of traces, because they may be personal.
     # The list of attributes to show is empty, so all of them are redacted.
-    OTEL_SEMCONV_STABILITY_OPT_IN                      = "gen_ai_unredacted_attributes="
-    OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = "false"
-  })
+    var.trace_content ? {} : { OTEL_SEMCONV_STABILITY_OPT_IN = "gen_ai_unredacted_attributes=" },
+  )
 
   agent_runtime_artifact {
     container_configuration {

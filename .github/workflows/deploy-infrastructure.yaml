@@ -1,0 +1,155 @@
+name: Deploy infrastructure (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+
+jobs:
+  deploy-infrastructure:
+    name: Deploy infrastructure (${{ inputs.environment }})
+    # AgentCore Runtime only runs arm64 images
+    runs-on: ubuntu-24.04-arm
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      TF_VAR_alarm_email: ${{ secrets.ALARM_EMAIL }}
+      TF_CLI_ARGS_plan: -lock-timeout=60s -var-file=../environments/common.tfvars -var-file=../environments/${{ inputs.environment }}.tfvars
+    defaults:
+      run:
+        shell: bash # stops when any part of a pipe fails
+        working-directory: terraform
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Read region
+        id: region
+        run: echo "region=$(sed -n 's/^region *= *"\(.*\)"/\1/p' "../environments/$ENVIRONMENT.tfvars")" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ${{ steps.region.outputs.region }}
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: ${{ github.actor_id }}-${{ github.run_id }}
+          role-duration-seconds: 7200
+          mask-aws-account-id: true
+
+      - name: Check that Transaction Search is on
+        run: |
+          state=$(aws xray get-trace-segment-destination --query '[Destination,Status]' --output text)
+          if [ "$state" != $'CloudWatchLogs\tACTIVE' ]; then
+            echo "::error::Turn on Transaction Search in CloudWatch first. See Prerequisites in terraform/README.md."
+            exit 1
+          fi
+
+      - name: Read Terraform version
+        run: echo "TERRAFORM_VERSION=$(cat .terraform-version)" >> "$GITHUB_ENV"
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Terraform init
+        run: terraform init -backend-config="../environments/$ENVIRONMENT.tfbackend"
+
+      # The tag comes from the content of agents/cost-agent, so it changes only when the agent does.
+      # Users stay on the version they have now until the release test has passed.
+      - name: Choose versions
+        run: |
+          outputs=$(terraform output -json)
+          {
+            echo "TF_VAR_image_tag=$(git rev-parse HEAD:agents/cost-agent)"
+            echo "TF_VAR_prod_version=$(jq -r '.prod_version.value // "1"' <<<"$outputs")"
+            echo "FIRST_DEPLOY=$(jq 'has("ecr_repository_url") | not' <<<"$outputs")"
+          } >> "$GITHUB_ENV"
+
+      - name: Create ECR repository
+        if: env.FIRST_DEPLOY == 'true'
+        run: |
+          terraform plan -out=tfplan -target=module.runtime.aws_ecr_repository.agent
+          terraform apply -lock-timeout=60s tfplan
+
+      - name: Check for the agent's image
+        id: image
+        run: |
+          url=$(terraform output -raw ecr_repository_url)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          if aws ecr describe-images --repository-name "${url#*/}" --image-ids "imageTag=$TF_VAR_image_tag" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to ECR
+        if: steps.image.outputs.exists == 'false'
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        if: steps.image.outputs.exists == 'false'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push the agent's image
+        if: steps.image.outputs.exists == 'false'
+        uses: docker/build-push-action@v7
+        with:
+          context: agents/cost-agent
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          tags: ${{ steps.image.outputs.url }}:${{ env.TF_VAR_image_tag }}
+
+      - name: Terraform plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -detailed-exitcode -out=tfplan
+          code=$?
+          set -e
+          [ "$code" -ne 1 ]
+          echo "changes=$([ "$code" -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          [ "$code" -eq 0 ] && echo ":white_circle: Infrastructure is up to date" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Terraform apply
+        if: steps.plan.outputs.changes == 'true'
+        run: |
+          terraform apply -lock-timeout=60s tfplan
+          echo ":green_circle: Infrastructure changes applied" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Session Manager plugin
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_arm64/session-manager-plugin.deb
+          sudo dpkg -i session-manager-plugin.deb
+
+      - name: Set up the agent's key in LiteLLM
+        run: |
+          ../scripts/litellm_ui.sh >/dev/null &
+          trap 'kill %1 2>/dev/null || true' EXIT
+          timeout 90 bash -c 'until curl -sf -o /dev/null http://127.0.0.1:4000/health/readiness; do sleep 2; done'
+          ../scripts/litellm_agent_key.sh
+
+      - name: Release test
+        run: |
+          terraform output -json client_config > ../client/config.json
+          if ! python3 -u ../evals/run.py --temporary-users; then
+            echo ":red_circle: The release test failed. Users stay on version $TF_VAR_prod_version." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Release
+        run: |
+          version=$(terraform output -raw runtime_latest_version)
+          TF_VAR_prod_version=$version terraform plan -out=tfplan
+          terraform apply -lock-timeout=60s tfplan
+          echo ":rocket: The release test passed. Users are on version $version." >> "$GITHUB_STEP_SUMMARY"

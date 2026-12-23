@@ -1,7 +1,7 @@
 ################################################################################
 # Network
-# Private subnets with no route to the internet. The agent reaches AWS services
-# through VPC endpoints.
+# The agent has no route to the internet, and reaches AWS services through VPC
+# endpoints. Only LiteLLM can reach the internet, through a NAT gateway.
 ################################################################################
 module "network" {
   source = "./modules/network"

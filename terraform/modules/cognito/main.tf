@@ -51,8 +51,11 @@ resource "aws_cognito_user_pool_client" "chat" {
   allowed_oauth_scopes                 = ["openid", "profile"]
   supported_identity_providers         = ["COGNITO"]
   callback_urls                        = var.callback_urls
-  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"]
   prevent_user_existence_errors        = "ENABLED"
+
+  # The second one lets evals/run.py sign in as a test user without a browser. It needs AWS
+  # credentials for this account, so people who only have the sign-in page can't use it.
+  explicit_auth_flows = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_ADMIN_USER_PASSWORD_AUTH"]
 
   access_token_validity  = 60
   id_token_validity      = 60

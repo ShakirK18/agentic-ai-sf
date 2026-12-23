@@ -51,7 +51,8 @@ The role can write to its own log group and nothing else. Use the `role_name` ou
 
 ## Outputs
 
-| Name           | Description                                                |
-| -------------- | ---------------------------------------------------------- |
-| `function_arn` | ARN of the function.                                       |
-| `role_name`    | Name of the function's role, for attaching extra policies. |
+| Name            | Description                                                |
+| --------------- | ---------------------------------------------------------- |
+| `function_arn`  | ARN of the function.                                       |
+| `function_name` | Name of the function.                                      |
+| `role_name`     | Name of the function's role, for attaching extra policies. |

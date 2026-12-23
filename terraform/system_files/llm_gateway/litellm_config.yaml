@@ -18,6 +18,22 @@ model_list:
       rpm: 60
       tpm: 200000
 
+# Every call is checked by the Bedrock guardrail in terraform/modules/llm_gateway/guardrail.tf.
+# If AWS can't run the check, the call fails: nothing goes through unchecked.
+guardrails:
+  - guardrail_name: safety
+    litellm_params:
+      guardrail: bedrock
+      mode: [pre_call, post_call] # the question, then the answer
+      default_on: true
+      guardrailIdentifier: os.environ/GUARDRAIL_ID
+      guardrailVersion: os.environ/GUARDRAIL_VERSION
+      aws_region_name: os.environ/AWS_REGION
+      disable_exception_on_block: true # answer with the guardrail's message, not an error
+      # Check only the newest user message. Checking the whole conversation would keep blocking
+      # it after one bad message. This also means that results from tools aren't checked.
+      experimental_use_latest_role_message_only: true
+
 router_settings:
   optional_pre_call_checks: ["enforce_model_rate_limits"] # refuse requests over rpm or tpm
   num_retries: 0 # the agent retries (agents/cost-agent/app/llm.py). Doing it here too would multiply the calls

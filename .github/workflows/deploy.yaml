@@ -1,0 +1,37 @@
+name: Deploy
+run-name: Deploy to ${{ inputs.Account }} (by @${{ github.actor }})
+
+# Checks the code, applies the infrastructure, tests the new agent version, then releases it
+on:
+  workflow_dispatch:
+    inputs:
+      Account:
+        type: choice
+        description: Environment to deploy
+        required: true
+        default: test
+        options:
+          - test
+
+permissions:
+  contents: read
+
+jobs:
+  validate-terraform:
+    name: Validate
+    uses: ./.github/workflows/validate-terraform.yaml
+
+  python-ci:
+    name: Python
+    uses: ./.github/workflows/python-ci.yaml
+
+  deploy-infrastructure:
+    name: Deploy
+    needs: [validate-terraform, python-ci]
+    permissions:
+      contents: read
+      id-token: write # OIDC role for AWS
+    uses: ./.github/workflows/deploy-infrastructure.yaml
+    secrets: inherit # without this, the environment's secrets arrive empty
+    with:
+      environment: ${{ inputs.Account }}
