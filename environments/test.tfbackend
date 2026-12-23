@@ -1,0 +1,7 @@
+# Terraform backend configuration
+# One bucket holds all state. Each environment has its own folder in it.
+bucket       = "CHANGE-ME-tf-state" # an existing S3 bucket
+key          = "agentcore/test/terraform.tfstate"
+region       = "eu-west-1"
+encrypt      = true
+use_lockfile = true

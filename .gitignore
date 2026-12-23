@@ -1,0 +1,14 @@
+# Terraform working files. State can hold sensitive values, so it never goes in git.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+# Lambda zips built by the archive provider
+terraform/modules/lambda_tool/build/
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+# Written by the client setup step; holds IDs, not secrets, but differs per environment
+client/config.json

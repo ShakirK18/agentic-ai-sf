@@ -1,0 +1,30 @@
+# Models that LiteLLM offers to agents. Terraform reads this list too, and lets LiteLLM
+# call only the Bedrock models named here. To add a model, add an entry and apply.
+#
+# From Ireland, these models are offered through an EU inference profile (eu.). AWS may run
+# a request in any of its EU regions, but not outside the EU.
+model_list:
+  - model_name: claude-sonnet # the name agents ask for
+    litellm_params:
+      model: bedrock/eu.anthropic.claude-sonnet-5-5
+      aws_region_name: os.environ/AWS_REGION
+      rpm: 60 # requests per minute
+      tpm: 200000 # tokens per minute
+
+  - model_name: claude-haiku
+    litellm_params:
+      model: bedrock/eu.anthropic.claude-haiku-5-5
+      aws_region_name: os.environ/AWS_REGION
+      rpm: 60
+      tpm: 200000
+
+router_settings:
+  optional_pre_call_checks: ["enforce_model_rate_limits"] # refuse requests over rpm or tpm
+  num_retries: 0 # the agent retries (agents/cost-agent/app/llm.py). Doing it here too would multiply the calls
+
+litellm_settings:
+  request_timeout: 110 # seconds. The agent gives up after 120.
+  json_logs: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
